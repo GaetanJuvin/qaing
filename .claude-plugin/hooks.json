@@ -1,0 +1,12 @@
+{
+  "hooks": [
+    {
+      "event": "on_session_start",
+      "script": "if [ -d '.qaing' ]; then echo 'QAIng standards detected. Quality standards loaded from .qaing/standards/. Use /qaing-check to run a full QA check, or /qaing-code, /qaing-arch, /qaing-feature for individual pillars.'; else echo 'OK'; fi"
+    },
+    {
+      "event": "on_pre_commit",
+      "script": "if [ -d '.qaing' ]; then echo 'QAIng pre-commit: Consider running /qaing-code and /qaing-arch before committing.'; else echo 'OK'; fi"
+    }
+  ]
+}

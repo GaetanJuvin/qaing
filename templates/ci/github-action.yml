@@ -1,0 +1,108 @@
+# QAIng CI — Quality Gate for Pull Requests
+# Copy this file to .github/workflows/qaing.yml in your project
+#
+# This runs deterministic checks (linters, visual regression, API tests)
+# without requiring Claude API access. For AI-powered analysis, see the
+# "Full AI Check" job below (requires ANTHROPIC_API_KEY secret).
+
+name: QAIng Quality Check
+
+on:
+  pull_request:
+    branches: [main, master, develop]
+  push:
+    branches: [main, master]
+
+jobs:
+  # ── Deterministic checks (no AI, no API key needed) ──────────────
+  qaing-deterministic:
+    name: QAIng Deterministic Checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install QAIng CLI
+        run: |
+          npm install -g @qaing/cli
+          npx playwright install --with-deps chromium
+
+      - name: Run QAIng quality checks
+        run: npx qaing check --root . --ci
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qaing-results
+          path: |
+            qaing-results.json
+            .qaing/reports/
+
+      - name: Comment on PR
+        if: github.event_name == 'pull_request' && always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            let results;
+            try {
+              results = JSON.parse(fs.readFileSync('qaing-results.json', 'utf-8'));
+            } catch {
+              return; // No results to report
+            }
+
+            const screenshots = results.screenshots || {};
+            const api = results.api || {};
+
+            const body = `## QAIng Feature Quality Report
+
+            | Check | Result |
+            |-------|--------|
+            | Screenshots | ${screenshots.matches || 0} match, ${screenshots.diffs || 0} diffs |
+            | API Endpoints | ${api.passed || 0} pass, ${api.diffs || 0} diffs, ${api.errors || 0} errors |
+
+            ${screenshots.diffs > 0 || api.diffs > 0 || api.errors > 0
+              ? '⚠️ **Quality gate: FAIL** — review the diffs above'
+              : '✅ **Quality gate: PASS**'}
+
+            <details>
+            <summary>Full results</summary>
+
+            \`\`\`json
+            ${JSON.stringify(results, null, 2)}
+            \`\`\`
+            </details>`;
+
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body
+            });
+
+  # ── AI-powered check (optional, requires ANTHROPIC_API_KEY) ──────
+  # Uncomment this job to enable full AI-powered QA analysis on PRs.
+  #
+  # qaing-ai:
+  #   name: QAIng AI Analysis
+  #   runs-on: ubuntu-latest
+  #   if: github.event_name == 'pull_request'
+  #   needs: qaing-deterministic
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #
+  #     - name: Run Claude Code QA check
+  #       uses: anthropics/claude-code-action@v1
+  #       with:
+  #         anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+  #         prompt: |
+  #           Run /qaing-check on this project. Focus on the changes in this PR.
+  #           Post your findings as a PR comment.

@@ -1,0 +1,7 @@
+{
+  "name": "qaing",
+  "version": "0.1.0",
+  "description": "AI-powered QA/QC agent swarm — evaluates code quality, architecture, and feature correctness through parallel specialized agents",
+  "author": "GaetanJuvin",
+  "repository": "https://github.com/GaetanJuvin/QAIng"
+}
